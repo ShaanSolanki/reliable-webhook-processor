@@ -41,19 +41,20 @@ Tuning comes from environment variables in `docker-compose.yml`:
 
 ## Demo scenarios
 
-The demo needs Node 18+ on the host and the stack running. The scenarios use the API, and `docker compose` for the SQL counts and the kill.
+The demo script is TypeScript, run with `tsx`. It needs Node 18+ on the host and the stack running. The scenarios use the API, and `docker compose` for the SQL counts and the kill.
 
 ```bash
-node scripts/demo.mjs duplicate   # same eventId x10 at once + once with different data -> 1 row in processed_orders
-node scripts/demo.mjs temporary   # fail_then_succeed:2 -> failed, failed, succeeded
-node scripts/demo.mjs permanent   # always_fail -> stops after MAX_ATTEMPTS, marked failed
-node scripts/demo.mjs parallel    # 6 x slow:5 finish in ~6s across both workers
-node scripts/demo.mjs crash       # slow:20, `docker compose kill` the worker holding it, the other worker recovers it
-node scripts/demo.mjs burst       # 500 events at once (BURST=n to change)
-node scripts/demo.mjs all         # the five core scenarios in order
+npm install                 # once, at the repo root (installs tsx)
+npm run demo -- duplicate   # same eventId x10 at once + once with different data -> 1 row in processed_orders
+npm run demo -- temporary   # fail_then_succeed:2 -> failed, failed, succeeded
+npm run demo -- permanent   # always_fail -> stops after MAX_ATTEMPTS, marked failed
+npm run demo -- parallel    # 6 x slow:5 finish in ~6s across both workers
+npm run demo -- crash       # slow:20, `docker compose kill` the worker holding it, the other worker recovers it
+npm run demo -- burst       # 500 events at once (BURST=n to change)
+npm run demo -- all         # the five core scenarios in order
 ```
 
-Output from my run of `crash`:
+Reviewers can also kill the container directly with `docker kill <worker container>`. I tested that too, and the other worker recovered the event the same way. Output from my run of `crash`:
 
 ```
 worker-1 is processing it; running: docker compose kill worker-1
@@ -169,7 +170,7 @@ Backoff is `base * 2^(n-1)`, capped, with 50-100% jitter so that retries from a 
 - **NestJS** for the API and for the worker. The worker uses `createApplicationContext`, so it shares the same modules and DI without starting an HTTP server.
 - **class-validator** for the request body.
 - **Jest + supertest** for the tests.
-- **Next.js 14 (app router)** for the page. It talks to its own `/api/*` routes, which forward to the NestJS API, so the browser never needs the internal `api:3001` address.
+- **Next.js 15 (app router)** for the page. It talks to its own `/api/*` routes, which forward to the NestJS API, so the browser never needs the internal `api:3001` address.
 
 ## Correctness guarantees
 
