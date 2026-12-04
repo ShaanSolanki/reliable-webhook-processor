@@ -1,0 +1,70 @@
+x-worker: &worker
+  build: ./backend
+  command: ["node", "dist/worker.js"]
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  environment: &worker-env
+    DATABASE_URL: postgres://postgres:postgres@db:5432/webhooks
+    MAX_ATTEMPTS: ${MAX_ATTEMPTS:-5}
+    BACKOFF_BASE_MS: ${BACKOFF_BASE_MS:-1000}
+    BACKOFF_MAX_MS: ${BACKOFF_MAX_MS:-30000}
+    LEASE_MS: ${LEASE_MS:-15000}
+    HEARTBEAT_MS: ${HEARTBEAT_MS:-5000}
+    WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: webhooks
+    ports:
+      - "55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d webhooks"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ./backend
+    command: ["node", "dist/main.js"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *worker-env
+      PORT: 3001
+    ports:
+      - "3001:3001"
+
+  worker-1:
+    <<: *worker
+    environment:
+      <<: *worker-env
+      WORKER_ID: worker-1
+
+  worker-2:
+    <<: *worker
+    environment:
+      <<: *worker-env
+      WORKER_ID: worker-2
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_URL: http://api:3001
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
