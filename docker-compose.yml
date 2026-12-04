@@ -22,7 +22,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: webhooks
     ports:
-      - "55432:5432"
+      - "${DB_PORT:-55432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -42,7 +42,7 @@ services:
       <<: *worker-env
       PORT: 3001
     ports:
-      - "3001:3001"
+      - "${API_PORT:-3001}:3001"
 
   worker-1:
     <<: *worker
@@ -64,7 +64,7 @@ services:
     environment:
       API_URL: http://api:3001
     ports:
-      - "3000:3000"
+      - "${WEB_PORT:-3000}:3000"
 
 volumes:
   pgdata:
