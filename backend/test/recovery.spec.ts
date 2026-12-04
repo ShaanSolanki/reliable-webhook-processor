@@ -78,6 +78,19 @@ describe('crash recovery and retries', () => {
     expect(rows.rows[0].n).toBe(1);
   });
 
+  it('closes an event as failed when the attempt that crashed was the last one in its budget', async () => {
+    const tight = makeRepo(pool, { maxAttempts: 1 });
+    await tight.ingest('evt_last_try', 'order.created', event('evt_last_try'));
+    await tight.claimNext('worker-dead');
+    await expireLease(pool, 'evt_last_try');
+
+    expect(await tight.claimNext('worker-b')).toBeNull();
+    const ev = await tight.findOne('evt_last_try');
+    expect(ev!.status).toBe('failed');
+    expect(ev!.last_error).toMatch(/budget used up/);
+    expect((await tight.attempts('evt_last_try')).map((a) => a.result)).toEqual(['abandoned']);
+  });
+
   it('retries a temporary failure with backoff until it succeeds', async () => {
     await ingest('evt_flaky', 'fail_then_succeed:2');
     const w = makeProcessor(repo, 'worker-a');

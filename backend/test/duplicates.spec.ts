@@ -48,6 +48,12 @@ describe('duplicate protection under concurrency', () => {
     expect(stored!.payload.data.orderId).toBe('ORD-FIRST');
   });
 
+  it('rejects a malformed body with 400 and stores nothing', async () => {
+    await request(app.getHttpServer()).post('/webhooks').send({ type: 'order.created', data: {} }).expect(400);
+    await request(app.getHttpServer()).post('/webhooks').send({ eventId: 'evt_bad', type: 'x', data: 'nope' }).expect(400);
+    expect(await repo.findOne('evt_bad')).toBeNull();
+  });
+
   it('two workers racing over the same events write exactly one processed_orders row per event', async () => {
     // 40 distinct events, each delivered 3 times concurrently, some slow so the workers overlap.
     const ids = Array.from({ length: 40 }, (_, i) => `evt_race_${i}`);
