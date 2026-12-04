@@ -76,6 +76,7 @@ The tests create and reset their own `webhooks_test` database. Set `TEST_DATABAS
 
 - **`duplicates.spec.ts`**
   - 25 simultaneous POSTs of one eventId store one row.
+  - A malformed body gets 400 and nothing is stored.
   - A later delivery with different data keeps the first payload.
   - Two processors race over 40 events delivered 3 times each, some of them slow. The test checks one `processed_orders` row per event, one attempt per event (no event was worked on twice), and that both workers took part.
 - **`recovery.spec.ts`**
@@ -87,6 +88,13 @@ The tests create and reset their own `webhooks_test` database. Set `TEST_DATABAS
   - `always_fail` stops at the cap.
   - An unknown `simulate` value fails at once.
   - `slow:3` with a 2s lease is renewed and never picked up twice.
+  - A crash on the last attempt of a budget closes the event as `failed`, so it doesn't loop forever.
+- **`simulate.spec.ts`**
+  - The `simulate` contract, including unreadable values.
+  - `slow:N` aborting when the lease is lost.
+  - Backoff bounds.
+
+18 tests in total. All of them pass against Postgres 16.
 
 ## Architecture
 
