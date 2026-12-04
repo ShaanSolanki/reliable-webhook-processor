@@ -19,6 +19,8 @@ This starts the following:
 
 If a port is taken, override it, for example `WEB_PORT=3300 API_PORT=3002 docker compose up --build`.
 
+I checked this from a fresh `git clone` with nothing cached. `docker compose up --build` alone brings up all six containers, and an event goes from POST to `succeeded`.
+
 Send an event:
 
 ```bash
