@@ -1,28 +1,33 @@
-#!/usr/bin/env node
 // Demo scenarios against a running stack (docker compose up).
-// Usage: node scripts/demo.mjs <duplicate|temporary|permanent|parallel|crash|burst|all>
+// Usage (repo root): npm install && npm run demo -- <duplicate|temporary|permanent|parallel|crash|burst|all>
 // Needs Node 18+ (built-in fetch). API defaults to http://localhost:3001.
 
 import { execSync } from 'node:child_process';
 
 const API = process.env.API_URL ?? 'http://localhost:3001';
 const run = Date.now().toString(36); // unique suffix so the demo can be run repeatedly
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function send(eventId, simulate, orderId = `ORD-${eventId}`) {
+interface Attempt { attempt_no: number; worker_id: string; result: string; error: string | null }
+interface Detail {
+  event: { event_id: string; status: string; attempts: number; last_error: string | null; locked_by: string | null; payload: { data: { orderId: string } } };
+  attempts: Attempt[];
+}
+
+async function send(eventId: string, simulate?: string, orderId = `ORD-${eventId}`) {
   const res = await fetch(`${API}/webhooks`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ eventId, type: 'order.created', data: { orderId, customerId: 'CUS-42', ...(simulate ? { simulate } : {}) } }),
   });
-  return { status: res.status, body: await res.json() };
+  return { status: res.status, body: (await res.json()) as { duplicate: boolean } };
 }
 
-async function get(eventId) {
-  return (await fetch(`${API}/events/${encodeURIComponent(eventId)}`)).json();
+async function get(eventId: string): Promise<Detail> {
+  return (await fetch(`${API}/events/${encodeURIComponent(eventId)}`)).json() as Promise<Detail>;
 }
 
-async function waitDone(ids, timeoutMs = 120000) {
+async function waitDone(ids: string[], timeoutMs = 120000) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     const states = await Promise.all(ids.map(async (id) => (await get(id)).event.status));
@@ -32,11 +37,11 @@ async function waitDone(ids, timeoutMs = 120000) {
   throw new Error('timed out waiting for events to finish');
 }
 
-function sql(query) {
+function sql(query: string): string {
   return execSync(`docker compose exec -T db psql -U postgres -d webhooks -At -c "${query}"`, { encoding: 'utf8' }).trim();
 }
 
-function show(detail) {
+function show(detail: Detail) {
   const e = detail.event;
   console.log(`  ${e.event_id}: ${e.status}, ${e.attempts} attempt(s)${e.last_error ? `, last error: ${e.last_error}` : ''}`);
   for (const a of detail.attempts) {
@@ -44,7 +49,7 @@ function show(detail) {
   }
 }
 
-const scenarios = {
+const scenarios: Record<string, () => Promise<void>> = {
   async duplicate() {
     const id = `evt_dup_${run}`;
     console.log(`\n== Duplicate: ${id} sent 10 times at once, then once more with a different orderId`);
@@ -90,7 +95,7 @@ const scenarios = {
     const id = `evt_crash_${run}`;
     console.log(`\n== Worker crash: ${id} with slow:20`);
     await send(id, 'slow:20');
-    let holder = null;
+    let holder: string | null = null;
     for (let i = 0; i < 40 && !holder; i++) {
       await sleep(250);
       holder = (await get(id)).event.locked_by;
@@ -132,12 +137,19 @@ const scenarios = {
   },
 };
 
-const which = process.argv[2] ?? 'all';
-const order = which === 'all' ? ['duplicate', 'temporary', 'permanent', 'parallel', 'crash'] : [which];
-for (const name of order) {
-  if (!scenarios[name]) {
-    console.error(`unknown scenario "${name}". Use: ${Object.keys(scenarios).join(', ')}, all`);
-    process.exit(1);
+async function main() {
+  const which = process.argv[2] ?? 'all';
+  const order = which === 'all' ? ['duplicate', 'temporary', 'permanent', 'parallel', 'crash'] : [which];
+  for (const name of order) {
+    if (!scenarios[name]) {
+      console.error(`unknown scenario "${name}". Use: ${Object.keys(scenarios).join(', ')}, all`);
+      process.exit(1);
+    }
+    await scenarios[name]();
   }
-  await scenarios[name]();
 }
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

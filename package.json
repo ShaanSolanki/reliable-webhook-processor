@@ -1,0 +1,13 @@
+{
+  "name": "webhook-processor",
+  "private": true,
+  "scripts": {
+    "demo": "tsx scripts/demo.ts",
+    "typecheck:scripts": "tsc -p tsconfig.scripts.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
