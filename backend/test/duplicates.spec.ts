@@ -48,6 +48,24 @@ describe('duplicate protection under concurrency', () => {
     expect(stored!.payload.data.orderId).toBe('ORD-FIRST');
   });
 
+  it('lists events with search by eventId and offset pagination', async () => {
+    for (const id of ['evt_page_a', 'evt_page_b', 'evt_page_c', 'other_100%']) {
+      await request(app.getHttpServer()).post('/webhooks').send(event(id)).expect(202);
+    }
+    const found = await request(app.getHttpServer()).get('/events').query({ q: 'PAGE_', limit: 2 }).expect(200);
+    expect(found.body.total).toBe(3);
+    expect(found.body.events).toHaveLength(2);
+
+    const next = await request(app.getHttpServer()).get('/events').query({ q: 'page_', limit: 2, offset: 2 }).expect(200);
+    expect(next.body.events).toHaveLength(1);
+    const ids = [...found.body.events, ...next.body.events].map((e: { event_id: string }) => e.event_id).sort();
+    expect(ids).toEqual(['evt_page_a', 'evt_page_b', 'evt_page_c']);
+
+    // % in the search term is matched literally, not as a wildcard.
+    const literal = await request(app.getHttpServer()).get('/events').query({ q: '100%' }).expect(200);
+    expect(literal.body.events.map((e: { event_id: string }) => e.event_id)).toEqual(['other_100%']);
+  });
+
   it('rejects a malformed body with 400 and stores nothing', async () => {
     await request(app.getHttpServer()).post('/webhooks').send({ type: 'order.created', data: {} }).expect(400);
     await request(app.getHttpServer()).post('/webhooks').send({ eventId: 'evt_bad', type: 'x', data: 'nope' }).expect(400);

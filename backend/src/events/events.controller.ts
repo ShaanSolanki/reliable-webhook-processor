@@ -9,10 +9,18 @@ export class EventsController {
   constructor(private readonly repo: EventsRepository) {}
 
   @Get('events')
-  async list(@Query('limit') limit?: string, @Query('status') status?: string) {
+  async list(
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+  ) {
     const n = Math.min(Math.max(Number(limit) || 100, 1), 1000);
+    const skip = Math.max(Number(offset) || 0, 0);
     if (status && !STATUSES.includes(status as EventStatus)) throw new BadRequestException('unknown status');
-    return { stats: await this.repo.stats(), events: await this.repo.list(n, status as EventStatus | undefined) };
+    if (q && q.length > 200) throw new BadRequestException('search term too long');
+    const page = await this.repo.list({ limit: n, offset: skip, status: status as EventStatus | undefined, search: q });
+    return { stats: await this.repo.stats(), total: page.total, events: page.events };
   }
 
   @Get('events/:id')

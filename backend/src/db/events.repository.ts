@@ -220,20 +220,30 @@ export class EventsRepository {
     return res.rows[0] ?? null;
   }
 
-  async list(limit: number, status?: EventStatus) {
-    const res = await this.pool.query(
-      `SELECT e.event_id, e.type, e.status, e.attempts, e.budget_base, e.last_error, e.locked_by,
-              e.next_attempt_at, e.received_at, e.updated_at, e.completed_at,
-              e.payload -> 'data' ->> 'simulate' AS simulate,
-              (p.event_id IS NOT NULL) AS processed
-       FROM webhook_events e
-       LEFT JOIN processed_orders p ON p.event_id = e.event_id
-       WHERE ($2::text IS NULL OR e.status = $2)
-       ORDER BY e.received_at DESC
-       LIMIT $1`,
-      [limit, status ?? null],
-    );
-    return res.rows;
+  /**
+   * Newest first, optionally filtered by status and by a case-insensitive substring of event_id.
+   * Returns the page plus the total matching count, so the UI can show "x of y" and load more.
+   */
+  async list(opts: { limit: number; offset?: number; status?: EventStatus; search?: string }) {
+    const search = opts.search?.trim() ? `%${opts.search.trim().replace(/[\\%_]/g, (c) => '\\' + c)}%` : null;
+    const params = [opts.status ?? null, search];
+    const where = `WHERE ($1::text IS NULL OR e.status = $1) AND ($2::text IS NULL OR e.event_id ILIKE $2)`;
+    const [rows, count] = await Promise.all([
+      this.pool.query(
+        `SELECT e.event_id, e.type, e.status, e.attempts, e.budget_base, e.last_error, e.locked_by,
+                e.next_attempt_at, e.received_at, e.updated_at, e.completed_at,
+                e.payload -> 'data' ->> 'simulate' AS simulate,
+                (p.event_id IS NOT NULL) AS processed
+         FROM webhook_events e
+         LEFT JOIN processed_orders p ON p.event_id = e.event_id
+         ${where}
+         ORDER BY e.received_at DESC, e.event_id
+         LIMIT $3 OFFSET $4`,
+        [...params, opts.limit, opts.offset ?? 0],
+      ),
+      this.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM webhook_events e ${where}`, params),
+    ]);
+    return { events: rows.rows, total: count.rows[0].n };
   }
 
   async attempts(eventId: string) {
