@@ -80,6 +80,7 @@ The tests create and reset their own `webhooks_test` database. Set `TEST_DATABAS
 - **`duplicates.spec.ts`**
   - 25 simultaneous POSTs of one eventId store one row.
   - A malformed body gets 400 and nothing is stored.
+  - `GET /events` search by eventId (case-insensitive, `%` matched literally) and offset pagination.
   - A later delivery with different data keeps the first payload.
   - Two processors race over 40 events delivered 3 times each, some of them slow. The test checks one `processed_orders` row per event, one attempt per event (no event was worked on twice), and that both workers took part.
 - **`recovery.spec.ts`**
@@ -97,7 +98,7 @@ The tests create and reset their own `webhooks_test` database. Set `TEST_DATABAS
   - `slow:N` aborting when the lease is lost.
   - Backoff bounds.
 
-18 tests in total. All of them pass against Postgres 16.
+19 tests in total. All of them pass against Postgres 16.
 
 ## Architecture
 
