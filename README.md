@@ -158,7 +158,7 @@ Backoff is `base * 2^(n-1)`, capped, with 50-100% jitter so that retries from a 
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/webhooks` | Ingest. Returns 202 for new and duplicate events |
-| GET | `/events?status=&limit=` | Event list plus counts, used by the UI |
+| GET | `/events?status=&q=&limit=&offset=` | Event list (filter by status, search by eventId, paginated) plus counts, used by the UI |
 | GET | `/events/:id` | One event, its attempt history and its order row |
 | POST | `/events/:id/retry` | Manual retry of a failed event |
 | GET | `/health` | Liveness |
@@ -199,7 +199,7 @@ Backoff is `base * 2^(n-1)`, capped, with 50-100% jitter so that retries from a 
 - **The first payload wins silently.** A later delivery with different data is ignored without a warning or a stored diff.
 - **No retention.** Events and attempts are never cleaned up.
 - **`docker compose stop` waits for in-flight events, but only for Docker's 10s grace period.** A longer `slow:N` is killed at the timeout and then recovered by the lease, like a crash.
-- **The UI shows the latest 200 events** and polls every 2s. That's fine for the demo, but there's no pagination.
+- **The UI polls every 2s.** That keeps it simple, but with many events open it re-fetches the whole loaded page each time. Server-sent events would be the next step.
 
 ## Decisions where the brief was open
 
