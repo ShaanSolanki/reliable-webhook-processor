@@ -45,6 +45,8 @@ const COLORS: Record<string, string> = {
   abandoned: '#6b7280',
 };
 
+const PAGE_SIZE = 100;
+
 const time = (s: string | null) => (s ? new Date(s).toLocaleTimeString() : '');
 
 export default function OperationsPage() {
@@ -55,18 +57,34 @@ export default function OperationsPage() {
   const [history, setHistory] = useState<Attempt[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [total, setTotal] = useState(0);
+
+  // Wait until typing pauses before searching, and start from the first page on any new filter.
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+  useEffect(() => setLimit(PAGE_SIZE), [filter, query]);
+
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/events?limit=200${filter ? `&status=${filter}` : ''}`, { cache: 'no-store' });
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (filter) params.set('status', filter);
+      if (query) params.set('q', query);
+      const res = await fetch(`/api/events?${params}`, { cache: 'no-store' });
       const body = await res.json();
       if (!res.ok) throw new Error(body.message ?? res.statusText);
       setEvents(body.events);
       setStats(body.stats);
+      setTotal(body.total);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
     }
-  }, [filter]);
+  }, [filter, query, limit]);
 
   const loadHistory = useCallback(async (id: string) => {
     const res = await fetch(`/api/events/${encodeURIComponent(id)}`, { cache: 'no-store' });
@@ -111,7 +129,16 @@ export default function OperationsPage() {
           <option value="failed">failed</option>
         </select>
       </label>{' '}
-      <span style={{ color: '#666' }}>Refreshes every 2s. Click a row for its attempt history.</span>
+      <input
+        type="search"
+        placeholder="Search eventId…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        style={{ marginLeft: 8, padding: '2px 6px', width: 220 }}
+      />{' '}
+      <span style={{ color: '#666' }}>
+        Showing {events.length} of {total}. Refreshes every 2s. Click a row for its attempt history.
+      </span>
       {error && <p style={{ color: COLORS.failed }}>Error: {error}</p>}
 
       <table style={{ borderCollapse: 'collapse', width: '100%', marginTop: 12, fontSize: 14 }}>
@@ -197,6 +224,12 @@ export default function OperationsPage() {
           ))}
         </tbody>
       </table>
+      {events.length === 0 && !error && <p style={{ color: '#666' }}>No events match.</p>}
+      {events.length < total && (
+        <p>
+          <button onClick={() => setLimit((l) => l + PAGE_SIZE)}>Load {Math.min(PAGE_SIZE, total - events.length)} more</button>
+        </p>
+      )}
     </main>
   );
 }
